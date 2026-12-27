@@ -55,7 +55,7 @@ EMBED_SIM=1 python app.py                               # Windows PowerShell: $e
 ```
 
 * User app: http://localhost:5000
-* Admin: http://localhost:5000/admin (key `admin123`)
+* Admin: http://localhost:5000/admin (requires ADMIN_KEY environment variable)
 * The simulated devices start inside the same process and print their relay state to the terminal.
 
 Two-process mode (closer to real life): run `python app.py` in one terminal and
