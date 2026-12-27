@@ -22,8 +22,13 @@ from config import ANOMALY_FACTOR, DEVICES
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("TAPNPAY_DB", os.path.join(BASE, "tapnpay.db"))
+<<<<<<< HEAD
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "dev-webhook-secret")
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "admin123")
+=======
+WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET")
+ADMIN_KEY = os.environ.get("ADMIN_KEY")
+>>>>>>> 137a0641806b3caeafcaef7f67bf91fc977dc42d
 TZ_OFFSET_HOURS = float(os.environ.get("TZ_OFFSET_HOURS", "5.5"))  # IST
 ONLINE_WINDOW = 6          # seconds without a poll before a device counts as offline
 PENDING_TTL = 600          # unpaid sessions expire after 10 minutes
