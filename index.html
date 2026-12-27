@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TapNPay</title>
+<style>
+:root{--ink:#0F1B2D;--ink2:#1D3B4F;--teal:#0FA3A3;--amber:#F5A623;--coral:#E4572E;--mist:#E8F3F2;--gray:#9AA9B8}
+*{box-sizing:border-box}body{margin:0;font-family:Calibri,Segoe UI,Arial,sans-serif;background:var(--ink);color:#fff;min-height:100vh}
+.wrap{max-width:460px;margin:0 auto;padding:20px 18px 40px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+h1{font:700 26px Cambria,Georgia,serif;margin:0}h1 span{color:var(--amber)}
+.wal{background:var(--ink2);border-radius:20px;padding:6px 14px;font-size:14px;cursor:pointer}
+.card{background:var(--ink2);border-radius:16px;padding:16px;margin-bottom:12px}
+.dev{display:flex;gap:14px;align-items:center;cursor:pointer;border:2px solid transparent}
+.dev:hover{border-color:var(--teal)}.dev.off{opacity:.45;cursor:not-allowed}
+.ic{width:46px;height:46px;border-radius:50%;background:var(--teal);display:grid;place-items:center;font-size:22px;flex:none}
+.dev h3{margin:0;font-size:18px}.dev small{color:var(--gray)}
+.badge{margin-left:auto;font-size:12px;padding:3px 10px;border-radius:12px;background:var(--mist);color:var(--ink);white-space:nowrap}
+.badge.available{background:#6CC5A1}.badge.in\ use{background:var(--amber)}.badge.offline,.badge.disabled{background:var(--gray)}
+.svc{display:flex;justify-content:space-between;padding:14px;border-radius:12px;background:var(--ink);margin-bottom:8px;cursor:pointer;border:2px solid transparent}
+.svc.sel{border-color:var(--amber)}.price{color:var(--amber);font-weight:700}
+button{font:700 16px Calibri,Arial,sans-serif;border:0;border-radius:26px;padding:14px;width:100%;cursor:pointer;margin-top:8px}
+.pri{background:var(--teal);color:var(--ink)}.sec{background:transparent;color:#fff;border:2px solid var(--gray)}
+.lnk{background:none;color:var(--gray);font-size:13px;font-weight:400;text-decoration:underline;padding:6px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.big{font:700 54px Cambria,Georgia,serif;color:var(--amber);text-align:center;margin:6px 0}
+.bar{height:14px;background:var(--ink);border-radius:8px;overflow:hidden;margin:14px 0}.bar i{display:block;height:100%;background:var(--teal);transition:width .4s}
+.row{display:flex;justify-content:space-between;padding:6px 0;color:var(--gray)}.row b{color:#fff}
+.msg{padding:10px 12px;border-radius:10px;background:var(--mist);color:var(--ink);margin:10px 0;font-size:14px}.msg.bad{background:#fbd5cb}
+.note{color:var(--gray);font-size:12px;text-align:center;margin-top:18px}
+.pill{display:inline-block;background:var(--amber);color:var(--ink);font-size:11px;font-weight:700;border-radius:10px;padding:2px 8px;margin-left:6px}
+</style></head><body><div class="wrap">
+<header><h1>Tap<span>N</span>Pay</h1><div class="wal" id="wal" onclick="topup()">Wallet ₹0</div></header>
+<div id="view"></div>
+<p class="note">Prototype: appliances are simulated, payments use a test gateway.<br>Signed-webhook checks are real.</p>
+</div>
+<script>
+const ICON={washer:'🧺',water:'💧',ev:'⚡'};
+let user=localStorage.getItem('tapnpay_user')||('guest'+Math.floor(Math.random()*9000+1000));
+localStorage.setItem('tapnpay_user',user);
+let devices=[],sel=null,svc=null,timer=null;
+const $=s=>document.querySelector(s),view=$('#view');
+const api=async(p,b)=>{const r=await fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});return{ok:r.ok,status:r.status,data:await r.json()}};
+const inr=n=>'₹'+(+n).toFixed(2).replace(/\.00$/,'');
+async function refreshWallet(){const r=await api('/api/wallet/'+user);$('#wal').textContent='Wallet '+inr(r.data.balance)+' · '+user;window.bal=r.data.balance}
+async function topup(){await api('/api/wallet/topup',{user,amount:50});refreshWallet()}
+function stop(){clearInterval(timer)}
+
+async function home(){
+  stop();sel=null;svc=null;
+  const r=await api('/api/devices');devices=r.data.devices;
+  const want=new URLSearchParams(location.search).get('device');          // QR code deep link
+  view.innerHTML=(r.data.offpeak?'<div class="msg">Off-peak pricing is on: 20% cheaper right now.</div>':'')+
+   (want?'<p style="color:var(--gray)">You scanned a machine. Confirm below.</p>':'<p style="color:var(--gray)">Pick a machine (a real one is opened by scanning its QR code).</p>')+
+   devices.filter(d=>!want||d.id===want).map(d=>`<div class="card dev ${d.status==='available'?'':'off'}" onclick="choose('${d.id}')">
+    <div class="ic">${ICON[d.kind]}</div><div><h3>${d.name}</h3><small>${d.location}</small></div><span class="badge ${d.status}">${d.status}</span></div>`).join('');
+  refreshWallet();
+  timer=setInterval(async()=>{if(sel)return;},4000);
+}
+function choose(id){const d=devices.find(x=>x.id===id);if(d.status!=='available')return;sel=d;svc=d.services[0];checkout()}
+function checkout(msg=''){
+  view.innerHTML=`<div class="card"><div class="dev" style="cursor:default"><div class="ic">${ICON[sel.kind]}</div><div><h3>${sel.name}</h3><small>${sel.location}</small></div></div></div>
+  ${sel.services.map(s=>`<div class="svc ${s.id===svc.id?'sel':''}" onclick="pick('${s.id}')"><span>${s.label}</span><span class="price">${inr(s.price)}</span></div>`).join('')}
+  ${msg?`<div class="msg bad">${msg}</div>`:''}
+  <button class="pri" onclick="pay('upi')">Pay ${inr(svc.price)} with UPI (test)</button>
+  <button class="sec" onclick="pay('wallet')" ${window.bal>=svc.price?'':'disabled'}>Pay from wallet</button>
+  <button class="lnk" onclick="forged()">Security demo: send a forged payment</button>
+  <button class="lnk" onclick="home()">Back</button>`;
+}
+function pick(id){svc=sel.services.find(s=>s.id===id);checkout()}
+async function newSession(mode){
+  const r=await api('/api/sessions',{user,device_id:sel.id,service_id:svc.id,pay_with:mode});
+  if(!r.ok){checkout(r.data.error);return null}return r.data}
+async function pay(mode){
+  const s=await newSession(mode);if(!s)return;
+  if(mode==='upi'){view.innerHTML='<div class="card" style="text-align:center">Opening UPI test checkout…</div>';
+    await new Promise(r=>setTimeout(r,900));
+    const g=await api('/mock-gateway/pay',{session_id:s.id,outcome:'success'});
+    if(!g.ok){checkout('Payment failed: '+(g.data.error||''));return}}
+  track(s.id);
+}
+async function forged(){
+  const s=await newSession('upi');if(!s)return;
+  const g=await api('/mock-gateway/pay',{session_id:s.id,outcome:'forged'});
+  checkout('Forged payment REJECTED by the server ('+g.status+': '+g.data.error+'). The machine stays locked.');
+}
+function track(id){
+  stop();
+  const tick=async()=>{
+    const s=(await api('/api/sessions/'+id)).data,pct=Math.min(100,s.used/s.quota*100);
+    const ended=['completed','stopped','fault_refunded'].includes(s.status);
+    if(ended){stop();receipt(s);return}
+    const label={paid:'Payment confirmed. Unlocking the machine…',running:'Running',stop_requested:'Stopping…'}[s.status]||s.status;
+    view.innerHTML=`<div class="card"><div style="color:var(--gray)">${s.device_name}</div><div class="big">${s.used}<small style="font-size:22px"> / ${s.quota} ${s.unit}</small></div>
+     <div class="bar"><i style="width:${pct}%"></i></div>
+     <div class="row"><span>Status</span><b>${label}</b></div><div class="row"><span>Sensor</span><b>${s.reading||'-'} ${s.reading_unit}</b></div>
+     <div class="row"><span>Paid</span><b>${inr(s.amount)}</b></div>
+     <button class="sec" onclick="stopNow('${s.id}')" ${s.status==='running'?'':'disabled'}>Stop early and refund the rest</button></div>`;
+  };
+  tick();timer=setInterval(tick,700);
+}
+async function stopNow(id){await api('/api/sessions/'+id+'/stop',{})}
+function receipt(s){
+  const title={completed:'All done',stopped:'Stopped early',fault_refunded:'Machine fault: you were refunded'}[s.status];
+  view.innerHTML=`<div class="card"><h2 style="margin-top:0">${title}</h2>
+   <div class="row"><span>Machine</span><b>${s.device_name}</b></div><div class="row"><span>Service</span><b>${s.service}</b></div>
+   <div class="row"><span>Used</span><b>${s.used} / ${s.quota} ${s.unit}</b></div><div class="row"><span>Paid</span><b>${inr(s.amount)}</b></div>
+   <div class="row"><span>Refunded to wallet</span><b>${inr(s.refund)}</b></div><div class="row"><span>You paid for</span><b>${inr(s.amount-s.refund)}</b></div>
+   <div class="row"><span>Receipt</span><b>${s.id}</b></div></div><button class="pri" onclick="home()">Done</button>`;
+  refreshWallet();
+}
+home();
+</script></body></html>

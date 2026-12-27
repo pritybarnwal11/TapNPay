@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TapNPay Admin</title>
+<style>
+:root{--ink:#0F1B2D;--ink2:#1D3B4F;--teal:#0FA3A3;--amber:#F5A623;--coral:#E4572E;--mist:#E8F3F2;--gray:#9AA9B8}
+*{box-sizing:border-box}body{margin:0;font-family:Calibri,Segoe UI,Arial,sans-serif;background:var(--mist);color:var(--ink)}
+.wrap{max-width:1000px;margin:0 auto;padding:20px}h1{font:700 28px Cambria,Georgia,serif;margin:0 0 16px}h1 span{color:var(--teal)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.k{background:#fff;border-radius:14px;padding:14px}.k b{display:block;font:700 30px Cambria,Georgia,serif;color:var(--teal)}.k span{color:#556;font-size:13px}
+.box{background:#fff;border-radius:14px;padding:14px;margin-bottom:16px;overflow-x:auto}h2{font-size:18px;margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;color:#667;font-weight:600;padding:6px}td{padding:6px;border-top:1px solid #e3ecec}
+.st{padding:2px 10px;border-radius:12px;font-size:12px;background:var(--mist)}.available{background:#6CC5A1}.in\ use{background:var(--amber)}.offline,.disabled{background:var(--gray);color:#fff}
+button,select,input{font:inherit;border-radius:8px;border:1px solid #bcd;padding:5px 9px;background:#fff;cursor:pointer}
+button.on{background:var(--teal);color:#fff;border-color:var(--teal)}button.warn{background:var(--coral);color:#fff;border-color:var(--coral)}
+.al{padding:7px 10px;border-radius:8px;margin-bottom:6px;font-size:14px;background:var(--mist)}.al.security,.al.fault{background:#fbd5cb}.al.anomaly{background:#fde8bd}
+#login{max-width:320px;margin:90px auto;text-align:center}
+</style></head><body><div class="wrap">
+<div id="login" class="box"><h1>Tap<span>N</span>Pay admin</h1><p>Admin key</p><input id="key" type="password" placeholder="admin key"> <button class="on" onclick="go()">Enter</button><p id="err" style="color:var(--coral)"></p></div>
+<div id="app" style="display:none">
+<h1>Tap<span>N</span>Pay admin</h1>
+<div class="kpis"><div class="k"><b id="rev">0</b><span>Revenue (after refunds)</span></div><div class="k"><b id="ses">0</b><span>Completed sessions</span></div>
+<div class="k"><b id="ref">0</b><span>Refunded to wallets</span></div><div class="k"><b id="peak">-</b><span>Pricing mode</span></div></div>
+<div class="box"><h2>Devices</h2><table><thead><tr><th>Machine</th><th>Status</th><th>Sensor</th><th>Sessions</th><th>Usage</th><th>Revenue</th><th>Price ×</th><th>Remote control</th><th>Demo faults</th></tr></thead><tbody id="devs"></tbody></table></div>
+<div class="box"><h2>Pricing</h2>Off-peak discount (20% between 11 pm and 6 am): <select id="mode" onchange="setMode()"><option value="auto">Automatic by time</option><option value="on">Force on</option><option value="off">Force off</option></select></div>
+<div class="box"><h2>Alerts</h2><div id="alerts"></div></div>
+<div class="box"><h2>Recent sessions</h2><table><thead><tr><th>ID</th><th>Machine</th><th>User</th><th>Paid</th><th>Used</th><th>Refund</th><th>Status</th></tr></thead><tbody id="recent"></tbody></table></div>
+</div></div>
+<script>
+let KEY='',t=null;const H=()=>({'Content-Type':'application/json','X-Admin-Key':KEY});
+const post=(p,b)=>fetch(p,{method:'POST',headers:H(),body:JSON.stringify(b)});
+async function go(){KEY=document.getElementById('key').value;const r=await fetch('/api/admin/summary',{headers:H()});
+ if(!r.ok){err.textContent='Wrong key';return}login.style.display='none';app.style.display='block';load();t=setInterval(load,1500)}
+async function load(){const d=await (await fetch('/api/admin/summary',{headers:H()})).json();
+ rev.textContent='₹'+d.revenue;ses.textContent=d.sessions;ref.textContent='₹'+d.refunds;peak.textContent=d.offpeak_active?'Off-peak':'Normal';mode.value=d.offpeak_mode;
+ devs.innerHTML=d.devices.map(x=>`<tr><td><b>${x.name}</b></td><td><span class="st ${x.status}">${x.status}</span></td><td>${x.reading?x.reading+' '+x.reading_unit:'-'}</td>
+  <td>${x.sessions}</td><td>${x.used} ${x.unit}</td><td>₹${x.revenue}</td>
+  <td><input type="number" step="0.1" min="0.1" max="5" value="${x.price_factor}" style="width:64px" onchange="post('/api/admin/device/${x.id}',{price_factor:this.value})"></td>
+  <td><button class="${x.enabled?'on':'warn'}" onclick="post('/api/admin/device/${x.id}',{enabled:${!x.enabled}})">${x.enabled?'ON (tap to disable)':'OFF (tap to enable)'}</button></td>
+  <td><button onclick="post('/api/admin/device/${x.id}',{inject:'spike'})">Spike</button> <button onclick="post('/api/admin/device/${x.id}',{inject:'fault'})">Fault</button></td></tr>`).join('');
+ alerts.innerHTML=d.alerts.length?d.alerts.map(a=>`<div class="al ${a.kind}"><b>${a.kind.toUpperCase()}</b> ${a.device_id||''} ${a.message} <small>${new Date(a.ts*1000).toLocaleTimeString()}</small></div>`).join(''):'No alerts yet';
+ recent.innerHTML=d.recent.map(s=>`<tr><td>${s.id}</td><td>${s.device_id}</td><td>${s.user}</td><td>₹${s.amount}</td><td>${s.used}/${s.quota}</td><td>₹${s.refund}</td><td>${s.status}</td></tr>`).join('')}
+function setMode(){post('/api/admin/settings',{offpeak_mode:mode.value})}
+document.getElementById('key').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+</script></body></html>
